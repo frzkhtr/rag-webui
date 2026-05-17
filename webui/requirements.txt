@@ -1,0 +1,29 @@
+# Web framework
+fastapi
+uvicorn[standard]
+jinja2
+python-multipart
+aiofiles
+
+# Auth
+python-jose[cryptography]
+passlib
+
+# Database
+sqlalchemy
+
+# RAG / LangChain (mirrors parent requirements.txt)
+langchain
+langchain-classic
+langchain-openai
+langchain-anthropic
+langchain-community
+langchain-text-splitters
+langchain-chroma
+langchain-openrouter
+pypdf
+chromadb
+python-dotenv
+tiktoken
+pyyaml
+jq

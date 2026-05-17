@@ -1,0 +1,38 @@
+services:
+
+  webapp:
+    build:
+      context: .
+      dockerfile: webui/Dockerfile
+    ports:
+      - "8000:8000"
+    volumes:
+      - webui_data:/app/webui/data
+    environment:
+      - PYTHONUNBUFFERED=1
+      - ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-admin123}
+    depends_on:
+      chromadb:
+        condition: service_healthy
+    restart: unless-stopped
+
+  chromadb:
+    image: chromadb/chroma:latest
+    ports:
+      - "9193:8000" # host:container  (ChromaDB internal port is 8000)
+    volumes:
+      - chromadb_data:/chroma/chroma
+    environment:
+      - IS_PERSISTENT=TRUE
+      - ANONYMIZED_TELEMETRY=FALSE
+    healthcheck:
+      test: [ "CMD-SHELL", "curl -sf http://localhost:8000/api/v1/heartbeat || exit 1" ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+
+volumes:
+  webui_data:
+  chromadb_data:

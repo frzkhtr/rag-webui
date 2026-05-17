@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Login — RAG Pipeline{% endblock %}
+{% block navbar %}{% endblock %}
+
+{% block body %}
+<div class="auth-wrap">
+  <div class="auth-card">
+    <div class="brand">⚡ RAG Pipeline</div>
+    <h1>Welcome back</h1>
+    <p class="subtitle">Sign in to your account</p>
+
+    <div id="err" class="banner error"></div>
+
+    <form id="loginForm">
+      <div class="form-group">
+        <label>Username</label>
+        <input type="text" name="username" autocomplete="username" required placeholder="e.g. admin" />
+      </div>
+      <div class="form-group">
+        <label>Password</label>
+        <input type="password" name="password" autocomplete="current-password" required placeholder="••••••••" />
+      </div>
+      <button type="submit" class="btn btn-primary btn-full" id="loginBtn">Sign in</button>
+    </form>
+
+    <div class="link-row">Don't have an account? <a href="/signup">Sign up</a></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.getElementById('loginForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('loginBtn');
+    const err = document.getElementById('err');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span> Signing in…';
+    err.className = 'banner error';
+
+    const data = new FormData(e.target);
+    const res = await fetch('/api/auth/login', { method: 'POST', body: data });
+    const json = await res.json();
+
+    if (json.error) {
+      err.textContent = json.error;
+      err.className = 'banner error show';
+      btn.disabled = false;
+      btn.textContent = 'Sign in';
+    } else {
+      window.location.href = json.redirect;
+    }
+  });
+</script>
+{% endblock %}

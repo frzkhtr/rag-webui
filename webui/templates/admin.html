@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Admin — RAG Pipeline{% endblock %}
+
+{% block body %}
+<div class="page-wrap" style="max-width:860px">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1.5rem">
+    <div>
+      <h2 style="font-size:1.4rem;font-weight:700">User Management</h2>
+      <p class="text-muted" style="margin-top:.2rem">Approve or remove users waiting for access.</p>
+    </div>
+    <a href="/chat" class="btn btn-ghost btn-sm">← Back to chat</a>
+  </div>
+
+  <div id="msg" class="banner" style="margin-bottom:1rem"></div>
+
+  {% if not users %}
+  <div class="empty-state" style="border:1px solid var(--border);border-radius:var(--radius-lg);padding:3rem">
+    <div style="font-size:2rem;margin-bottom:.5rem">👥</div>
+    <p>No other users yet.</p>
+  </div>
+  {% else %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Username</th>
+          <th>Email</th>
+          <th>Registered</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for u in users %}
+        <tr id="row-{{ u.id }}">
+          <td><strong>{{ u.username }}</strong></td>
+          <td style="color:var(--muted)">{{ u.email }}</td>
+          <td style="color:var(--muted);font-size:.82rem">{{ u.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+          <td>
+            {% if u.is_approved %}
+            <span class="badge badge-approved">Approved</span>
+            {% else %}
+            <span class="badge badge-pending">Pending</span>
+            {% endif %}
+          </td>
+          <td>
+            <div class="action-row">
+              {% if not u.is_approved %}
+              <button class="btn btn-success btn-sm" onclick="approveUser({{ u.id }})">Approve</button>
+              {% endif %}
+              <button class="btn btn-danger btn-sm" onclick="rejectUser({{ u.id }}, '{{ u.username }}')">Remove</button>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function showMsg(text, type) {
+  const el = document.getElementById('msg');
+  el.textContent = text;
+  el.className = `banner ${type} show`;
+  setTimeout(() => el.className = `banner ${type}`, 3000);
+}
+
+async function approveUser(id) {
+  const res  = await fetch(`/api/admin/approve/${id}`, { method: 'POST' });
+  const json = await res.json();
+  if (json.error) { showMsg(json.error, 'error'); return; }
+  const row = document.getElementById(`row-${id}`);
+  row.querySelector('td:nth-child(4)').innerHTML = '<span class="badge badge-approved">Approved</span>';
+  row.querySelector('.btn-success')?.remove();
+  showMsg('User approved.', 'success');
+}
+
+async function rejectUser(id, name) {
+  if (!confirm(`Remove user "${name}"? This cannot be undone.`)) return;
+  const res  = await fetch(`/api/admin/reject/${id}`, { method: 'POST' });
+  const json = await res.json();
+  if (json.error) { showMsg(json.error, 'error'); return; }
+  document.getElementById(`row-${id}`)?.remove();
+  showMsg(`User "${name}" removed.`, 'success');
+}
+</script>
+{% endblock %}

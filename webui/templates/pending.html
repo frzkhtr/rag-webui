@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Awaiting Approval — RAG Pipeline{% endblock %}
+{% block navbar %}{% endblock %}
+
+{% block body %}
+<div class="auth-wrap">
+  <div class="auth-card" style="text-align:center">
+    <div style="font-size:3rem;margin-bottom:1rem">⏳</div>
+    <h1 style="margin-bottom:.5rem">Awaiting Approval</h1>
+    <p class="subtitle" style="margin-bottom:1.5rem">
+      Hi <strong>{{ username }}</strong>, your account has been created.<br/>
+      An admin needs to approve it before you can continue.
+    </p>
+    <form method="post" action="/api/auth/logout">
+      <button type="submit" class="btn btn-ghost btn-full">Sign out</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

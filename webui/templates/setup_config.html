@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block title %}RAG Configuration — RAG Pipeline{% endblock %}
+
+{% block body %}
+<div class="page-wrap">
+  <!-- Stepper -->
+  <div class="stepper">
+    <div class="step active">
+      <div class="step-circle">1</div>
+      <div class="step-label">RAG Config</div>
+    </div>
+    <div class="step">
+      <div class="step-circle">2</div>
+      <div class="step-label">Collection</div>
+    </div>
+    <div class="step">
+      <div class="step-circle">3</div>
+      <div class="step-label">Upload</div>
+    </div>
+    <div class="step">
+      <div class="step-circle">4</div>
+      <div class="step-label">Chat</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>RAG Configuration</h2>
+    <p class="desc">All fields are optional — defaults work out of the box with the bundled ChromaDB.</p>
+
+    <div id="err" class="banner error"></div>
+    <div id="ok"  class="banner success"></div>
+
+    <form id="cfgForm">
+      <div class="form-group">
+        <label>LLM Model</label>
+        <input type="text" name="llm_model" value="{{ existing.get('llm_model', 'openrouter/auto') }}" placeholder="openrouter/auto"/>
+        <div class="hint">Any model slug supported by your API provider.</div>
+      </div>
+
+      <div class="form-group">
+        <label>OpenRouter / OpenAI API Key</label>
+        <input type="password" name="openai_api_key" value="{{ existing.get('openai_api_key', '') }}" placeholder="sk-or-v1-…"/>
+      </div>
+
+      <div class="form-group">
+        <label>API Base URL</label>
+        <input type="text" name="openai_api_base" value="{{ existing.get('openai_api_base', 'https://openrouter.ai/api/v1') }}" placeholder="https://openrouter.ai/api/v1"/>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>ChromaDB Host</label>
+          <input type="text" name="chroma_host" value="{{ existing.get('chroma_host', 'chromadb') }}" placeholder="chromadb"/>
+        </div>
+        <div class="form-group">
+          <label>ChromaDB Port</label>
+          <input type="number" name="chroma_port" value="{{ existing.get('chroma_port', 8000) }}" placeholder="8000"/>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>ChromaDB API Key <span style="color:var(--dim)">(leave blank if not required)</span></label>
+        <input type="password" name="chroma_api_key" value="{{ existing.get('chroma_api_key', '') }}" placeholder="Optional"/>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Chunk Size <span class="hint" style="display:inline">(tokens)</span></label>
+          <input type="number" name="chunk_size" value="{{ existing.get('chunk_size', 1500) }}" min="100" max="8000"/>
+        </div>
+        <div class="form-group">
+          <label>Chunk Overlap</label>
+          <input type="number" name="chunk_overlap" value="{{ existing.get('chunk_overlap', 300) }}" min="0" max="2000"/>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Batch Size</label>
+          <input type="number" name="batch_size" value="{{ existing.get('batch_size', 800) }}" min="10" max="5000"/>
+        </div>
+        <div class="form-group">
+          <label>Score Threshold <span class="hint" style="display:inline">(0–1)</span></label>
+          <input type="number" name="score_threshold" value="{{ existing.get('score_threshold', 0.4) }}" min="0" max="1" step="0.05"/>
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-primary" id="saveBtn" style="margin-top:.5rem">
+        Save &amp; Continue →
+      </button>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById('cfgForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById('saveBtn');
+  const err = document.getElementById('err');
+  const ok  = document.getElementById('ok');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Initialising RAG…';
+  err.className = 'banner error';
+  ok.className  = 'banner success';
+
+  const res  = await fetch('/api/rag/config', { method: 'POST', body: new FormData(e.target) });
+  const json = await res.json();
+
+  if (json.error) {
+    err.textContent = json.error;
+    err.className = 'banner error show';
+    btn.disabled = false;
+    btn.textContent = 'Save & Continue →';
+  } else {
+    ok.textContent = 'Configuration saved! Redirecting…';
+    ok.className = 'banner success show';
+    setTimeout(() => window.location.href = json.redirect, 800);
+  }
+});
+</script>
+{% endblock %}

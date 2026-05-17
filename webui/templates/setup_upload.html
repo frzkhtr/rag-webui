@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block title %}Upload Documents — RAG Pipeline{% endblock %}
+
+{% block body %}
+<div class="page-wrap">
+  {% if initial_setup %}
+  <div class="stepper">
+    <div class="step done">
+      <div class="step-circle">✓</div>
+      <div class="step-label">RAG Config</div>
+    </div>
+    <div class="step done">
+      <div class="step-circle">✓</div>
+      <div class="step-label">Collection</div>
+    </div>
+    <div class="step active">
+      <div class="step-circle">3</div>
+      <div class="step-label">Upload</div>
+    </div>
+    <div class="step">
+      <div class="step-circle">4</div>
+      <div class="step-label">Chat</div>
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="card">
+    <h2>Upload Documents</h2>
+    <p class="desc">
+      Collection: <strong style="color:var(--primary)">{{ collection_name }}</strong><br/>
+      Upload files to embed into the vector store. For folders, zip them first.
+    </p>
+
+    <div id="err" class="banner error"></div>
+    <div id="ok"  class="banner success"></div>
+
+    <form id="uploadForm">
+      <!-- Upload type -->
+      <div class="form-group">
+        <label>Upload Type</label>
+        <select name="upload_type" id="uploadType">
+          <option value="source code">Source Code (Python, JS, Go, …)</option>
+          <option value="pdf directory">PDF Directory</option>
+          <option value="whatsapp">WhatsApp Chat Export</option>
+        </select>
+        <div class="hint" id="typeHint">Accepts .py, .js, .ts, .go, .java, .cpp and other code files plus .md, .txt, .sql, .yml, .json. Upload a .zip for a folder.</div>
+      </div>
+
+      <!-- Drop zone -->
+      <div class="upload-area" id="dropZone">
+        <div class="upload-icon">📁</div>
+        <p><strong>Click to browse</strong> or drag &amp; drop files here</p>
+        <div class="hint" id="fileHint">Zip folders before uploading. Multiple files accepted.</div>
+        <input type="file" name="files" id="fileInput" multiple/>
+      </div>
+
+      <div class="file-list" id="fileList"></div>
+
+      <div style="display:flex;gap:.75rem;margin-top:1.2rem;align-items:center">
+        <button type="submit" class="btn btn-primary" id="uploadBtn" disabled>
+          Upload &amp; Embed →
+        </button>
+        <a href="/chat" class="btn btn-ghost">Skip (use empty collection)</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const hints = {
+  'source code': 'Accepts .py, .js, .ts, .go, .java, .cpp and other code files plus .md, .txt, .sql, .yml, .json. Zip folders before uploading.',
+  'pdf directory': 'Accepts PDF files. Multiple files or a zip of PDFs.',
+  'whatsapp': 'Accepts a single WhatsApp chat export .txt file.',
+};
+
+document.getElementById('uploadType').addEventListener('change', (e) => {
+  document.getElementById('typeHint').textContent = hints[e.target.value];
+  document.getElementById('fileInput').multiple = (e.target.value !== 'whatsapp');
+});
+
+const fileInput = document.getElementById('fileInput');
+const fileList  = document.getElementById('fileList');
+const dropZone  = document.getElementById('dropZone');
+
+function renderFiles(files) {
+  fileList.innerHTML = '';
+  [...files].forEach(f => {
+    const d = document.createElement('div');
+    d.className = 'file-item';
+    d.innerHTML = `📄 ${f.name} <span style="color:var(--dim);font-size:.8rem">(${(f.size/1024).toFixed(1)} KB)</span>`;
+    fileList.appendChild(d);
+  });
+  document.getElementById('uploadBtn').disabled = files.length === 0;
+}
+
+fileInput.addEventListener('change', () => renderFiles(fileInput.files));
+
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('drag');
+  const dt = new DataTransfer();
+  [...e.dataTransfer.files].forEach(f => dt.items.add(f));
+  fileInput.files = dt.files;
+  renderFiles(fileInput.files);
+});
+
+document.getElementById('uploadForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById('uploadBtn');
+  const err = document.getElementById('err');
+  const ok  = document.getElementById('ok');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Embedding…';
+  err.className = 'banner error';
+  ok.className  = 'banner success';
+
+  const res  = await fetch('/api/rag/upload', { method: 'POST', body: new FormData(e.target) });
+  const json = await res.json();
+
+  if (json.error) {
+    err.textContent = json.error;
+    err.className = 'banner error show';
+    btn.disabled = false;
+    btn.textContent = 'Upload & Embed →';
+  } else {
+    ok.textContent = 'Upload complete! Opening chat…';
+    ok.className = 'banner success show';
+    setTimeout(() => window.location.href = json.redirect, 800);
+  }
+});
+</script>
+{% endblock %}

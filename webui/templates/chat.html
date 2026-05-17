@@ -1,0 +1,241 @@
+{% extends "base.html" %}
+{% block title %}Chat — {{ collection_name }}{% endblock %}
+
+{% block body %}
+<div class="chat-layout">
+
+  <!-- Sidebar -->
+  <div class="sidebar">
+    <div class="col-badge">
+      <div class="label">Active collection</div>
+      <div class="name">{{ collection_name }}</div>
+    </div>
+
+    <button class="btn btn-ghost btn-sm" onclick="openUploadModal()">＋ Upload more files</button>
+    <a href="/setup/collection" class="btn btn-ghost btn-sm">Switch collection</a>
+
+    <div class="sidebar-links">
+      {% if is_admin %}
+      <a href="/admin" class="btn btn-ghost btn-sm" style="color:var(--warning)">Admin panel</a>
+      {% endif %}
+      <a href="/setup/config" class="btn btn-ghost btn-sm">Settings</a>
+      <button class="btn btn-ghost btn-sm" onclick="clearChat()" style="color:var(--danger)">Clear history</button>
+      <form method="post" action="/api/auth/logout">
+        <button type="submit" class="btn btn-ghost btn-sm btn-full">Logout</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Chat main -->
+  <div class="chat-main">
+    <div class="messages" id="messages">
+      {% if not messages %}
+      <div class="empty-state" id="emptyState">
+        <div style="font-size:2.5rem;margin-bottom:.75rem">💬</div>
+        <p>Ask a question about your documents</p>
+        <p style="font-size:.85rem;margin-top:.3rem">Collection: <strong>{{ collection_name }}</strong></p>
+      </div>
+      {% endif %}
+
+      {% for msg in messages %}
+      <div class="msg {{ msg.role }}">
+        <div class="msg-avatar">{{ 'U' if msg.role == 'user' else 'AI' }}</div>
+        <div class="msg-bubble">{{ msg.content }}</div>
+      </div>
+      {% endfor %}
+    </div>
+
+    <div class="chat-input-bar">
+      <textarea id="queryInput" rows="1" placeholder="Ask a question about your documents…"
+        onkeydown="handleKey(event)"></textarea>
+      <button class="btn btn-primary" id="sendBtn" onclick="sendMessage()">Send</button>
+    </div>
+  </div>
+</div>
+
+<!-- Upload Modal -->
+<div class="modal-overlay" id="uploadModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Upload More Files</h3>
+      <button class="modal-close" onclick="closeUploadModal()">×</button>
+    </div>
+
+    <div id="modalErr" class="banner error"></div>
+    <div id="modalOk"  class="banner success"></div>
+
+    <form id="modalUploadForm">
+      <div class="form-group">
+        <label>Upload Type</label>
+        <select name="upload_type">
+          <option value="source code">Source Code</option>
+          <option value="pdf directory">PDF Directory</option>
+          <option value="whatsapp">WhatsApp Chat Export</option>
+        </select>
+      </div>
+
+      <div class="upload-area" id="modalDrop" style="margin-top:.5rem">
+        <div class="upload-icon">📁</div>
+        <p><strong>Click to browse</strong> or drag &amp; drop</p>
+        <div class="hint">Zip folders before uploading.</div>
+        <input type="file" name="files" id="modalFileInput" multiple/>
+      </div>
+      <div class="file-list" id="modalFileList"></div>
+
+      <button type="submit" class="btn btn-primary btn-full" id="modalUploadBtn"
+        style="margin-top:1.2rem" disabled>
+        Upload &amp; Embed
+      </button>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const messagesEl = document.getElementById('messages');
+
+// Auto-scroll to bottom
+function scrollBottom() {
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+scrollBottom();
+
+// Auto-resize textarea
+const ta = document.getElementById('queryInput');
+ta.addEventListener('input', () => {
+  ta.style.height = 'auto';
+  ta.style.height = Math.min(ta.scrollHeight, 140) + 'px';
+});
+
+function handleKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendMessage();
+  }
+}
+
+function appendMsg(role, content) {
+  const empty = document.getElementById('emptyState');
+  if (empty) empty.remove();
+
+  const wrap   = document.createElement('div');
+  wrap.className = `msg ${role}`;
+  wrap.innerHTML = `<div class="msg-avatar">${role === 'user' ? 'U' : 'AI'}</div>
+                    <div class="msg-bubble">${escHtml(content)}</div>`;
+  messagesEl.appendChild(wrap);
+  scrollBottom();
+  return wrap;
+}
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+          .replace(/\n/g,'<br/>');
+}
+
+function showTyping() {
+  const d = document.createElement('div');
+  d.className = 'msg assistant';
+  d.id = 'typing';
+  d.innerHTML = `<div class="msg-avatar">AI</div>
+    <div class="msg-bubble"><div class="typing"><span></span><span></span><span></span></div></div>`;
+  messagesEl.appendChild(d);
+  scrollBottom();
+}
+
+async function sendMessage() {
+  const query = ta.value.trim();
+  if (!query) return;
+  const btn = document.getElementById('sendBtn');
+  btn.disabled = true;
+  ta.value = '';
+  ta.style.height = 'auto';
+
+  appendMsg('user', query);
+  showTyping();
+
+  const fd = new FormData();
+  fd.append('query', query);
+  const res  = await fetch('/api/rag/chat', { method: 'POST', body: fd });
+  const json = await res.json();
+
+  document.getElementById('typing')?.remove();
+  appendMsg('assistant', json.answer || json.error || 'No response.');
+  btn.disabled = false;
+  ta.focus();
+}
+
+async function clearChat() {
+  if (!confirm('Clear all chat history?')) return;
+  await fetch('/api/rag/clear_chat', { method: 'POST' });
+  messagesEl.innerHTML = `<div class="empty-state" id="emptyState">
+    <div style="font-size:2.5rem;margin-bottom:.75rem">💬</div>
+    <p>Ask a question about your documents</p></div>`;
+}
+
+// ── Upload modal ─────────────────────────────────────────────────────────────
+function openUploadModal()  { document.getElementById('uploadModal').classList.add('show'); }
+function closeUploadModal() { document.getElementById('uploadModal').classList.remove('show'); }
+
+const modalInput = document.getElementById('modalFileInput');
+const modalList  = document.getElementById('modalFileList');
+const modalDrop  = document.getElementById('modalDrop');
+
+function renderModalFiles(files) {
+  modalList.innerHTML = '';
+  [...files].forEach(f => {
+    const d = document.createElement('div');
+    d.className = 'file-item';
+    d.innerHTML = `📄 ${f.name}`;
+    modalList.appendChild(d);
+  });
+  document.getElementById('modalUploadBtn').disabled = files.length === 0;
+}
+
+modalInput.addEventListener('change', () => renderModalFiles(modalInput.files));
+modalDrop.addEventListener('dragover', e => { e.preventDefault(); modalDrop.classList.add('drag'); });
+modalDrop.addEventListener('dragleave', () => modalDrop.classList.remove('drag'));
+modalDrop.addEventListener('drop', e => {
+  e.preventDefault();
+  modalDrop.classList.remove('drag');
+  const dt = new DataTransfer();
+  [...e.dataTransfer.files].forEach(f => dt.items.add(f));
+  modalInput.files = dt.files;
+  renderModalFiles(modalInput.files);
+});
+
+document.getElementById('modalUploadForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn     = document.getElementById('modalUploadBtn');
+  const modalErr = document.getElementById('modalErr');
+  const modalOk  = document.getElementById('modalOk');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Embedding…';
+  modalErr.className = 'banner error';
+  modalOk.className  = 'banner success';
+
+  const res  = await fetch('/api/rag/upload', { method: 'POST', body: new FormData(e.target) });
+  const json = await res.json();
+
+  if (json.error) {
+    modalErr.textContent = json.error;
+    modalErr.className = 'banner error show';
+    btn.disabled = false;
+    btn.textContent = 'Upload & Embed';
+  } else {
+    modalOk.textContent = 'Upload complete!';
+    modalOk.className = 'banner success show';
+    btn.textContent = 'Upload & Embed';
+    btn.disabled = true;
+    modalList.innerHTML = '';
+    modalInput.value = '';
+    setTimeout(closeUploadModal, 1200);
+  }
+});
+
+// Close modal on overlay click
+document.getElementById('uploadModal').addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) closeUploadModal();
+});
+</script>
+{% endblock %}
